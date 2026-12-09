@@ -28,6 +28,7 @@ const TABS = [
   { key: 'food', file: 'food.html', label: '🍜 맛집' },
   { key: 'cafe', file: 'cafe.html', label: '☕ 카페' },
   { key: 'drink', file: 'drink.html', label: '🍶 술집' },
+  { key: 'spots', file: 'spots.html', label: '📸 볼거리' },
   { key: 'pack', file: 'pack.html', label: '🧳 준비물' },
 ];
 
@@ -46,6 +47,13 @@ function datesLabel(start, end) {
   const s = parseDate(start), e = parseDate(end);
   const nights = Math.round((e - s) / 86400000);
   return `${nights}박 ${nights + 1}일 · ${s.getFullYear()}.${pad2(s.getMonth() + 1)}.${pad2(s.getDate())}(${DOW[s.getDay()]}) ~ ${pad2(e.getMonth() + 1)}.${pad2(e.getDate())}(${DOW[e.getDay()]})`;
+}
+/** 여행별 탭 목록 — notes 가 없으면 볼거리 탭 제외 */
+const tabsOf = (trip) => TABS.filter((t) => t.key !== 'spots' || (trip.notes || []).length > 0);
+/** "YYYY-MM-DD" 에 n일을 더한 ISO 날짜 (UTC 기준 계산이라 시간대 영향 없음) */
+function addDays(iso, n) {
+  const [y, m, d] = iso.split('-').map(Number);
+  return new Date(Date.UTC(y, m - 1, d + n)).toISOString().slice(0, 10);
 }
 const footerOf = (trip) => `${trip.emoji} 즐거운 ${trip.city} 여행 되세요!`;
 
@@ -83,10 +91,11 @@ function tripHeader({ emoji, h1, p, dates }) {
   </header>`;
 }
 
-function tabsNav(active) {
+function tabsNav(trip, active) {
   return `  <nav class="tabs">
-${TABS.map((t) => `    <a href="${t.file}"${t.key === active ? ' class="active"' : ''}>${t.label}</a>`).join('\n')}
-  </nav>`;
+${tabsOf(trip).map((t) => `    <a href="${t.file}"${t.key === active ? ' class="active"' : ''}>${t.label}</a>`).join('\n')}
+  </nav>
+  <script>/* 좁은 화면에서 현재 탭이 가려지지 않게 가운데로 스크롤 */(function(){var n=document.querySelector('nav.tabs'),a=n&&n.querySelector('a.active');if(a)n.scrollLeft=a.offsetLeft-(n.clientWidth-a.offsetWidth)/2;})();</script>`;
 }
 
 function secHead(badge, title, badgeCls) {
@@ -135,32 +144,32 @@ ${grid ? '      </div>\n' : ''}    </section>`;
 function renderTripIndex(trip) {
   const w = trip.weather;
   const pages = trip.pages || {};
-  const menu = TABS.filter((t) => t.key !== 'index').map((t) => {
+  const menu = tabsOf(trip).filter((t) => t.key !== 'index').map((t) => {
     const p = pages[t.key];
-    const desc = t.key === 'pack' ? '짐 체크리스트' : (p ? p.subtitle : '');
+    const desc = t.key === 'pack' ? '짐 체크리스트'
+      : t.key === 'spots' ? trip.notes.map((n) => n.title.replace(/\s*[^\p{L}\p{N}\s]+\s*$/u, '')).join(' · ')
+      : (p ? p.subtitle : '');
     return `        <a class="card" style="text-decoration:none;color:inherit" href="${t.file}">
           <div class="name">${t.label} &rsaquo;</div>
           <div class="desc">${esc(desc)}</div>
         </a>`;
   }).join('\n');
 
-  const days = (trip.plan.days || []).map((d) => `      <div class="day-block">
-        <div class="day-title"><span class="dnum">DAY ${d.num}</span><span class="ddate">${esc(d.date)}</span></div>
+  const days = (trip.plan.days || []).map((d, i) => `      <details class="day-block" data-date="${addDays(trip.start, i)}">
+        <summary class="day-title"><span class="dnum">DAY ${d.num}</span><span class="ddate">${esc(d.date)}</span><span class="chev" aria-hidden="true"></span></summary>
         <div class="timeline">
 ${d.items.map((it) => `          <div class="tl-item">
             <div class="time">${esc(it.time)}</div>
 ${card(it, '            ')}
           </div>`).join('\n')}
         </div>
-      </div>`).join('\n\n');
-
-  const notes = (trip.notes || []).map((n) => cardsSection(n, n.cards)).join('\n\n');
+      </details>`).join('\n\n');
 
   return `${head(`${trip.title} ${trip.emoji} | 홈`, '../trip.css')}
 <body>
 ${tripHeader({ emoji: trip.heroEmoji, h1: trip.title, p: trip.subtitle, dates: datesLabel(trip.start, trip.end) })}
 
-${tabsNav('index')}
+${tabsNav(trip, 'index')}
 
   <div class="wrap">
 
@@ -193,11 +202,14 @@ ${cardsSection({ badge: 'STAY', badgeCls: 'blue', title: '숙소 🏨', note: tr
 
     <!-- 일정 -->
     <section>
-      ${secHead('PLAN', '일정 📅')}
+      <div class="sec-head">
+        <span class="sec-badge">PLAN</span><h2>일정 📅</h2>
+        <button type="button" class="days-toggle" id="daysToggle" aria-pressed="false">모두 펼치기</button>
+      </div>
 ${trip.plan.note ? `\n      <p class="sec-note">${trip.plan.note}</p>\n` : ''}
 ${days}
     </section>
-${notes ? '\n' + notes + '\n' : ''}
+
     <!-- 지도 -->
     <section>
       ${secHead('MAP', '지도 🗺️', 'blue')}
@@ -222,6 +234,7 @@ ${menu}
 
   <script src="../js/weather.js"></script>
   <script src="../js/tips.js"></script>
+  <script src="../js/days.js"></script>
 </body>
 </html>
 `;
@@ -260,7 +273,7 @@ ${groups.map((g) => `    <button role="tab" aria-selected="false" data-area="${a
 <body>
 ${tripHeader({ emoji: page.emoji, h1: page.title, p: page.subtitle })}
 
-${tabsNav(key)}
+${tabsNav(trip, key)}
 ${subTabs}
   <div class="wrap">
 
@@ -269,6 +282,27 @@ ${body}
     <footer>${esc(footerOf(trip))}</footer>
   </div>
 ${useTabs ? '<script src="../js/areatabs.js"></script>\n' : ''}</body>
+</html>
+`;
+}
+
+// ---------- 볼거리 (trip.notes) ----------
+function renderSpots(trip) {
+  const sections = trip.notes.map((n) => cardsSection(n, n.cards)).join('\n\n');
+  return `${head(`${trip.title} 📸 | 볼거리`, '../trip.css')}
+<body>
+${tripHeader({ emoji: '📸', h1: '볼거리', p: trip.notes.map((n) => n.title).join(' · ') })}
+
+${tabsNav(trip, 'spots')}
+
+  <div class="wrap">
+
+${sections}
+
+    <footer>${esc(footerOf(trip))}</footer>
+  </div>
+  <script src="../js/tips.js"></script>
+</body>
 </html>
 `;
 }
@@ -287,7 +321,7 @@ ${c.tels.map((t) => t.big
 <body data-trip="${attr(trip.id)}">
 ${tripHeader({ emoji: '🧳', h1: '준비물', p: '짐 체크리스트' })}
 
-${tabsNav('pack')}
+${tabsNav(trip, 'pack')}
 
   <div class="wrap">
 
@@ -421,6 +455,7 @@ function main() {
   for (const trip of trips) {
     write(`${trip.id}/index.html`, renderTripIndex(trip));
     for (const key of ['food', 'cafe', 'drink']) write(`${trip.id}/${key}.html`, renderListPage(trip, key));
+    if ((trip.notes || []).length) write(`${trip.id}/spots.html`, renderSpots(trip));
     write(`${trip.id}/pack.html`, renderPack(trip));
   }
   console.log(`✔ built ${trips.length} trip(s) → dist/  [${trips.map((t) => t.id).join(', ')}]`);

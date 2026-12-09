@@ -28,7 +28,7 @@ npm run preview        # dist/ 빌드 후 http://localhost:8788
 
 1. `trips/<YYYY-MM-city>.json` 파일을 만든다. 기존 파일을 복사해서 시작하면 편하다.
 2. `id`는 파일명과 같아야 한다. `start`/`end`는 `YYYY-MM-DD`.
-3. 푸시하면 메인 화면 카드와 하위 페이지 5개가 자동으로 생성된다.
+3. 푸시하면 메인 화면 카드와 하위 페이지 5~6개(볼거리 탭은 `notes`가 있을 때만)가 자동으로 생성된다.
 
 ### JSON 요약
 
@@ -38,7 +38,7 @@ npm run preview        # dist/ 빌드 후 http://localhost:8788
 | `weather` | `{ lat, lon, label, timezone }` — Open-Meteo 실시간 날씨 |
 | `flights` `stay` | `{ note?, cards: [card] }` |
 | `plan` | `{ note?, days: [{ num, date, items: [{ time, ...card }] }] }` |
-| `notes` | 선택. `[{ badge, title, note?, cards }]` 추가 섹션 |
+| `notes` | 선택. `[{ badge, title, note?, cards }]` — 볼거리 탭(spots.html)에 렌더링, 없으면 탭 숨김 |
 | `pages.food` `pages.cafe` `pages.drink` | `{ emoji, title, subtitle, tabs?, summary?, groups: [{ id, label?, badge, title, note?, items: [card] }] }` |
 | `sos` | 준비물 페이지 긴급 연락처 `{ note, cards: [{ name, sub?, tels: [{ label, num, href, big? }] }] }` |
 
